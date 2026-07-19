@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>고양중학교 급식 정보 조회</title>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --secondary-color: #f5f7fa;
+            --text-color: #333;
+            --accent-color: #e74c3c;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif, 'Apple SD Gothic Neo';
+            background-color: #eef2f5;
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            background-color: #ffffff;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            padding: 30px;
+            width: 100%;
+            max-width: 450px;
+            text-align: center;
+            box-sizing: border-box;
+        }
+
+        h1 {
+            font-size: 24px;
+            color: var(--primary-color);
+            margin-bottom: 20px;
+        }
+
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 25px;
+        }
+
+        input[type="date"] {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        input[type="date"]:focus {
+            border-color: var(--primary-color);
+        }
+
+        button {
+            padding: 12px 20px;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+
+        button:hover {
+            background-color: #357abd;
+        }
+
+        .result-box {
+            background-color: var(--secondary-color);
+            border-radius: 12px;
+            padding: 20px;
+            min-height: 150px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border: 1px solid #e1e8ed;
+        }
+
+        .meal-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            width: 100%;
+            text-align: left;
+        }
+
+        .meal-item {
+            padding: 10px 15px;
+            background: white;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+            font-size: 16px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .allergy-info {
+            font-size: 11px;
+            color: #888;
+            align-self: center;
+        }
+
+        .status-message {
+            color: #666;
+            font-style: italic;
+        }
+
+        .error-message {
+            color: var(--accent-color);
+            font-weight: bold;
+        }
+
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid var(--primary-color);
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>고양중학교 급식 알리미</h1>
+    
+    <div class="search-box">
+        <input type="date" id="mealDate">
+        <button onclick="getMealInfo()">조회</button>
+    </div>
+
+    <div class="result-box" id="resultBox">
+        <p class="status-message">날짜를 선택하고 조회 버튼을 눌러주세요.</p>
+    </div>
+</div>
+
+<script>
+    // 페이지 로드 시 오늘 날짜를 기본값으로 설정
+    document.getElementById('mealDate').value = new Date().toISOString().substring(0, 10);
+
+    async function getMealInfo() {
+        const dateInput = document.getElementById('mealDate').value;
+        const resultBox = document.getElementById('resultBox');
+
+        if (!dateInput) {
+            alert('날짜를 선택해주세요.');
+            return;
+        }
+
+        // YYYYMMDD 형식으로 날짜 변경
+        const formattedDate = dateInput.replace(/-/g, '');
+        
+        // 나이스 학교급식 API URL 설정
+        const officeCode = 'J10'; // 경기도교육청
+        const schoolCode = '7621012'; // 고양중학교
+        const originUrl = `https://open.neis.go.kr/hub/mealServiceDietInfo?Type=json&ATPT_OFCDC_SC_CODE=${officeCode}&SD_SCHUL_CODE=${schoolCode}&MLSV_YMD=${formattedDate}`;
+        
+        // 브라우저 직접 요청 시 발생하는 CORS 에러를 우회하기 위한 프록시 적용
+        const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(originUrl)}`;
+
+        // 로딩 표시
+        resultBox.innerHTML = '<div class="loader"></div>';
+
+        try {
+            const response = await fetch(proxyUrl);
+            if (!response.ok) throw new Error('네트워크 응답에 문제가 있습니다.');
+
+            const data = await response.json();
+
+            // API 에러 핸들링 또는 급식 데이터 없음 처리
+            if (data.RESULT && data.RESULT.CODE === 'INFO-200') {
+                resultBox.innerHTML = '<p class="status-message">해당 날짜에 급식 정보가 없습니다. (주말 또는 방학)</p>';
+                return;
+            }
+
+            if (data.mealServiceDietInfo) {
+                // 급식 메뉴 텍스트 가져오기 (API는 요리명 뒤에 알레르기 번호를 포함함 예: 밥.5.)
+                const mealData = data.mealServiceDietInfo[1].row[0];
+                const rawMenu = mealData.DDISH_NM;
+                const calorie = mealData.CAL_INFO; // 칼로리 정보
+
+                // <br/> 태그 기준으로 자르고 정제
+                const menuItems = rawMenu.split('<br/>').map(item => {
+                    // 요리명과 알레르기 번호 분리 (정규식 활용)
+                    const match = item.match(/^([가-힣a-zA-Z0-9\s&\(\)\-\_]+)\s*(\([0-9\.]+\))?/);
+                    return {
+                        name: match ? match[1].trim() : item,
+                        allergy: match && match[2] ? match[2] : ''
+                    };
+                });
+
+                // HTML 출력 생성
+                let htmlOutput = `<h3>🍴 오늘의 식단 (${calorie})</h3><ul class="meal-list">`;
+                menuItems.forEach(item => {
+                    if(item.name) {
+                        htmlOutput += `
+                            <li class="meal-item">
+                                <span>${item.name}</span>
+                                <span class="allergy-info">${item.allergy}</span>
+                            </li>`;
+                    }
+                });
+                htmlOutput += '</ul>';
+                
+                resultBox.innerHTML = htmlOutput;
+            } else {
+                resultBox.innerHTML = '<p class="error-message">데이터 형식이 올바르지 않습니다.</p>';
+            }
+
+        } catch (error) {
+            console.error('Error:', error);
+            resultBox.innerHTML = '<p class="error-message">급식 정보를 불러오는 중 오류가 발생했습니다.<br>잠시 후 다시 시도해주세요.</p>';
+        }
+    }
+</script>
+
+</body>
+</html>
